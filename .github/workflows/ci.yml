@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Python syntax check
+        run: |
+          python -m py_compile scripts/run.py
+          python -m py_compile scripts/ask_question.py
+          python -m py_compile scripts/auth_manager.py
+          python -m py_compile scripts/browser_session.py
+          python -m py_compile scripts/browser_utils.py
+          python -m py_compile scripts/cleanup_manager.py
+          python -m py_compile scripts/config.py
+          python -m py_compile scripts/notebook_manager.py
+          python -m py_compile scripts/setup_environment.py
+          python -m py_compile scripts/__init__.py
+
+      - name: Validate skill structure
+        run: |
+          test -f SKILL.md || (echo "Missing SKILL.md" && exit 1)
+          test -d scripts/ || (echo "Missing scripts/" && exit 1)
+          test -d references/ || (echo "Missing references/" && exit 1)
+          test -f requirements.txt || (echo "Missing requirements.txt" && exit 1)
+          test -f FORK-NOTICE.md || (echo "Missing FORK-NOTICE.md" && exit 1)
+          test -f CONTRIBUTING.md || (echo "Missing CONTRIBUTING.md" && exit 1)
+          echo "Skill structure validated"
+
+      - name: Security - check for leaked secrets
+        run: |
+          # Ensure no data directory contents are tracked
+          if git ls-files --cached | grep -q "^data/"; then
+            echo "ERROR: data/ directory contents are tracked in git!"
+            exit 1
+          fi
+          # Ensure no .env files are tracked
+          if git ls-files --cached | grep -qE "\.env$"; then
+            echo "ERROR: .env files are tracked in git!"
+            exit 1
+          fi
+          echo "No leaked secrets detected"
+
+      - name: Spell check (Markdown)
+        uses: streetsidesoftware/cspell-action@v6
+        with:
+          files: '**/*.md'
+          config: |
+            {
+              "words": ["notebooklm", "patchright", "gemini", "venv", "pyee", "greenlet", "dotenv", "gitignore", "chromium", "claude", "anthropic", "aedorsett"],
+              "flagWords": []
+            }
+        continue-on-error: true
